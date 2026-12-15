@@ -9,6 +9,7 @@ import random
 import sys
 import tempfile
 import unittest
+
 from PIL import Image, ImageDraw
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -142,7 +143,10 @@ class TestContextNoteValidation(unittest.TestCase):
         for note in vague_examples:
             ok, flags = validate_context_note(note)
             self.assertFalse(ok)
-            self.assertTrue(any("too vague" in f.lower() for f in flags), f"Vague note '{note}' was not flagged.")
+            self.assertTrue(
+                any("too vague" in f.lower() for f in flags),
+                f"Vague note '{note}' was not flagged.",
+            )
 
 
 class TestImageValidationAndDeduplication(unittest.TestCase):
@@ -351,15 +355,20 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
             json.dump(tasks, f)
         sync_tasks_csv(tasks, os.path.join(meta_dir, "tasks.csv"))
 
-        rc_bad = update_task_qa("T-BAD", "approved", "Trying invalid approve", tasks_file, base_dir=self.tmp_dir.name)
+        rc_bad = update_task_qa(
+            "T-BAD", "approved", "Trying invalid approve", tasks_file, base_dir=self.tmp_dir.name
+        )
         self.assertEqual(rc_bad, 1)
 
-        rc_good = update_task_qa("T-GOOD", "approved", "Verified cleanly.", tasks_file, base_dir=self.tmp_dir.name)
+        rc_good = update_task_qa(
+            "T-GOOD", "approved", "Verified cleanly.", tasks_file, base_dir=self.tmp_dir.name
+        )
         self.assertEqual(rc_good, 0)
 
         with open(tasks_file, "r", encoding="utf-8") as f:
             updated = json.load(f)
-        self.assertEqual(check_csv_sync(updated, os.path.join(meta_dir, "tasks.csv"), base_dir=self.tmp_dir.name), [])
+        csv_errs = check_csv_sync(updated, os.path.join(meta_dir, "tasks.csv"), base_dir=self.tmp_dir.name)
+        self.assertEqual(csv_errs, [])
 
     def test_duplicate_task_ids_and_paths_detected(self):
         img_path = os.path.join(self.tmp_dir.name, "shared.png")
@@ -413,7 +422,8 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
             self.assertEqual(
                 res["computed_status"],
                 "approved",
-                f"Task {res['task_id']} failed live validation: {res['blocking_errors']} / {res['warning_flags']}",
+                f"Task {res['task_id']} failed live validation: "
+                f"{res['blocking_errors']} / {res['warning_flags']}",
             )
         self.assertEqual(check_csv_sync(tasks, csv_path, base_dir=REPO_ROOT), [])
         self.assertEqual(validate_repository_schemas(base_dir=REPO_ROOT), [])

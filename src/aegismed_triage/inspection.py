@@ -10,6 +10,7 @@ import json
 import os
 import sys
 from typing import Any, Dict, List, Optional
+
 from PIL import Image
 
 from aegismed_triage.validation import (
@@ -185,7 +186,9 @@ def list_summary(tasks_path: str = "metadata/tasks.json") -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Inspect AegisMed Triage task and manage QA approval status.")
+    parser = argparse.ArgumentParser(
+        description="Inspect AegisMed Triage task and manage QA approval status."
+    )
     parser.add_argument("--task", help="Task ID to inspect")
     action_group = parser.add_mutually_exclusive_group()
     action_group.add_argument("--approve", action="store_true", help="Approve task after human inspection")
@@ -208,7 +211,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("Error: --notes must be provided when approving or rejecting a task.")
             return 1
         new_status = "approved" if args.approve else "rejected"
-        return update_task_qa(args.task, new_status, args.notes.strip(), args.tasks_file, base_dir=args.base_dir)
+        return update_task_qa(
+            args.task, new_status, args.notes.strip(), args.tasks_file, base_dir=args.base_dir
+        )
 
     return inspect_task(args.task, args.tasks_file, base_dir=args.base_dir)
 

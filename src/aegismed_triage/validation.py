@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from typing import Any, Dict, List, Optional, Tuple
+
 from PIL import Image, ImageFilter, ImageStat
 
 from aegismed_triage.schema import validate_against_schema
@@ -233,11 +234,14 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
 
             if img_format not in ALLOWED_IMAGE_FORMATS:
                 flags.append(
-                    f"Unsupported image format '{img_format}'. Must be one of {sorted(ALLOWED_IMAGE_FORMATS)}."
+                    f"Unsupported image format '{img_format}'. "
+                    f"Must be one of {sorted(ALLOWED_IMAGE_FORMATS)}."
                 )
 
             if n_frames > 1 or is_animated:
-                flags.append(f"Image has multiple frames ({n_frames}). Each task must be one single photograph.")
+                flags.append(
+                    f"Image has multiple frames ({n_frames}). Each task must be one single photograph."
+                )
 
             width, height = img_size
             if width <= 0 or height <= 0:
@@ -248,13 +252,15 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
 
             if width < MIN_IMAGE_DIMENSION or height < MIN_IMAGE_DIMENSION:
                 flags.append(
-                    f"Image dimensions ({width}x{height}) may be too low-resolution for clinical triage assessment."
+                    f"Image dimensions ({width}x{height}) may be too low-resolution "
+                    "for clinical triage assessment."
                 )
 
             aspect_ratio = max(width / height, height / width)
             if aspect_ratio > MAX_ASPECT_RATIO:
                 flags.append(
-                    f"Extreme aspect ratio ({aspect_ratio:.2f}:1). Verify image is not a panoramic banner or partial crop."
+                    f"Extreme aspect ratio ({aspect_ratio:.2f}:1). "
+                    "Verify image is not a panoramic banner or partial crop."
                 )
 
             exif_meta = _inspect_exif_metadata(img)
@@ -281,11 +287,13 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
                     )
                 if lap_var < MIN_SHARPNESS_LAP_VAR:
                     flags.append(
-                        f"Image appears blurry or heavily compressed (sharpness variance {lap_var:.1f} < {MIN_SHARPNESS_LAP_VAR})."
+                        f"Image appears blurry or heavily compressed "
+                        f"(sharpness variance {lap_var:.1f} < {MIN_SHARPNESS_LAP_VAR})."
                     )
                 elif lap_var > MAX_SHARPNESS_LAP_VAR:
                     flags.append(
-                        f"Excessive digital sharpening or noise artifacts detected (sharpness variance {lap_var:.1f})."
+                        f"Excessive digital sharpening or noise artifacts detected "
+                        f"(sharpness variance {lap_var:.1f})."
                     )
 
     except Exception as exc:
@@ -380,7 +388,9 @@ def filter_active_tasks(tasks: List[Dict[str, Any]], base_dir: str = ".") -> Lis
     """Filters out documentation placeholder rows that have no backing image."""
     active: List[Dict[str, Any]] = []
     for task in tasks:
-        if task.get("_schema_note") and not os.path.exists(os.path.join(base_dir, task.get("image_path", ""))):
+        if task.get("_schema_note") and not os.path.exists(
+            os.path.join(base_dir, task.get("image_path", ""))
+        ):
             continue
         active.append(task)
     return active
@@ -494,12 +504,20 @@ def check_csv_sync(tasks: List[Dict[str, Any]], csv_path: str, base_dir: str = "
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate AegisMed Triage tasks against QA and safety criteria.")
-    parser.add_argument("--tasks", default="metadata/tasks.json", help="Path to tasks.json (relative to --base-dir)")
+    parser = argparse.ArgumentParser(
+        description="Validate AegisMed Triage tasks against QA and safety criteria."
+    )
+    parser.add_argument(
+        "--tasks", default="metadata/tasks.json", help="Path to tasks.json (relative to --base-dir)"
+    )
     parser.add_argument("--export-phase1", help="Export clean Phase 1 payload to specified JSON file")
-    parser.add_argument("--qa-results", default="metadata/qa_results.json", help="Path to save QA results JSON")
+    parser.add_argument(
+        "--qa-results", default="metadata/qa_results.json", help="Path to save QA results JSON"
+    )
     parser.add_argument("--base-dir", default=".", help="Base directory of the project")
-    parser.add_argument("--strict", action="store_true", help="Exit 1 on warnings, CSV drift, or schema issues")
+    parser.add_argument(
+        "--strict", action="store_true", help="Exit 1 on warnings, CSV drift, or schema issues"
+    )
     args = parser.parse_args(argv)
 
     tasks_file = args.tasks if os.path.isabs(args.tasks) else os.path.join(args.base_dir, args.tasks)
@@ -554,7 +572,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     print("--------------------------------------------------------\n")
 
-    qa_results_path = args.qa_results if os.path.isabs(args.qa_results) else os.path.join(args.base_dir, args.qa_results)
+    qa_results_path = (
+        args.qa_results if os.path.isabs(args.qa_results) else os.path.join(args.base_dir, args.qa_results)
+    )
     with open(qa_results_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
     print(f"QA audit results saved to: {qa_results_path}")
@@ -562,7 +582,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.export_phase1:
         clean_payload = build_phase1_payload(tasks, results, base_dir=args.base_dir)
         export_path = (
-            args.export_phase1 if os.path.isabs(args.export_phase1) else os.path.join(args.base_dir, args.export_phase1)
+            args.export_phase1
+            if os.path.isabs(args.export_phase1)
+            else os.path.join(args.base_dir, args.export_phase1)
         )
         with open(export_path, "w", encoding="utf-8") as f:
             json.dump(clean_payload, f, indent=2)

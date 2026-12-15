@@ -9,6 +9,7 @@ import hashlib
 import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple
+
 from PIL import Image
 
 
@@ -123,7 +124,9 @@ def check_duplicates(dataset_dir: str, threshold: int = 6) -> Dict[str, Any]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Find duplicate and visually similar images in AegisMed Triage.")
+    parser = argparse.ArgumentParser(
+        description="Find duplicate and visually similar images in AegisMed Triage."
+    )
     parser.add_argument("--dir", default="datasets", help="Directory containing dataset images")
     parser.add_argument(
         "--threshold",

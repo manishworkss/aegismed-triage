@@ -94,7 +94,10 @@ def verify_manifest(base_dir: str = ".", manifest_rel: str = DEFAULT_MANIFEST_PA
         if rel_path not in actual:
             errors.append(f"Missing tracked file: {rel_path}")
         elif actual[rel_path] != digest:
-            errors.append(f"Checksum mismatch for {rel_path}: expected {digest[:12]}..., got {actual[rel_path][:12]}...")
+            errors.append(
+                f"Checksum mismatch for {rel_path}: "
+                f"expected {digest[:12]}..., got {actual[rel_path][:12]}..."
+            )
 
     for rel_path in actual:
         if rel_path not in expected:
@@ -104,10 +107,14 @@ def verify_manifest(base_dir: str = ".", manifest_rel: str = DEFAULT_MANIFEST_PA
 
 
 def main(argv: List[str] = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate or verify AegisMed Triage SHA-256 integrity manifest.")
+    parser = argparse.ArgumentParser(
+        description="Generate or verify AegisMed Triage SHA-256 integrity manifest."
+    )
     parser.add_argument("--base-dir", default=".", help="Project base directory")
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST_PATH, help="Manifest path")
-    parser.add_argument("--verify", action="store_true", help="Verify repository files against existing manifest")
+    parser.add_argument(
+        "--verify", action="store_true", help="Verify repository files against existing manifest"
+    )
     args = parser.parse_args(argv)
 
     if args.verify:

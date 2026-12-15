@@ -27,7 +27,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     subparsers.add_parser("inspect", help="Inspect a task or approve/reject QA status", add_help=False)
     subparsers.add_parser("dedup", help="Run SHA-256 and perceptual dHash deduplication", add_help=False)
     subparsers.add_parser("manifest", help="Generate or verify SHA-256 repository manifest", add_help=False)
-    schema_parser = subparsers.add_parser("schema-check", help="Validate metadata JSON files against schemas/")
+    schema_parser = subparsers.add_parser(
+        "schema-check", help="Validate metadata JSON files against schemas/"
+    )
     schema_parser.add_argument("--base-dir", default=".", help="Project base directory")
 
     args, remainder = parser.parse_known_args(argv)

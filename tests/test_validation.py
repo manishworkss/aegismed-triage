@@ -1,24 +1,48 @@
 #!/usr/bin/env python3
 """
 Project Aid — Comprehensive Validation & Tool Test Suite
-Tests validation logic against valid worked examples from the PDF and deliberately invalid cases.
+Tests validation logic, QA gates, deduplication, and repository integrity.
 """
 
+import json
 import os
+import random
 import sys
+import tempfile
 import unittest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 # Add tools directory to path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "tools")))
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+
+from deduplicate import check_duplicates, compute_dhash, compute_sha256, hamming_distance
+from inspect_image import update_task_qa
 from validate_task import (
-    validate_domain,
+    VALID_DOMAINS,
+    check_csv_sync,
+    sync_tasks_csv,
     validate_context_note,
+    validate_dataset,
+    validate_domain,
     validate_image_file,
     validate_task_entry,
-    VALID_DOMAINS
 )
-from deduplicate import compute_sha256, compute_dhash, hamming_distance
+
+
+def _create_textured_image(path: str, size=(320, 320), seed: int = 42, fmt: str = "PNG") -> None:
+    """Creates a realistic high-contrast patterned image for sharpness/dedup testing."""
+    rng = random.Random(seed)
+    img = Image.new("RGB", size, (180, 140, 120))
+    draw = ImageDraw.Draw(img)
+    for _ in range(80):
+        x0 = rng.randint(0, size[0] - 20)
+        y0 = rng.randint(0, size[1] - 20)
+        x1 = x0 + rng.randint(10, 60)
+        y1 = y0 + rng.randint(10, 60)
+        color = (rng.randint(40, 230), rng.randint(40, 230), rng.randint(40, 230))
+        draw.rectangle([x0, y0, x1, y1], fill=color, outline=(20, 20, 20))
+    img.save(path, format=fmt)
 
 
 class TestDomainValidation(unittest.TestCase):
@@ -29,7 +53,7 @@ class TestDomainValidation(unittest.TestCase):
             "Skin Lesion Screening",
             "Burn Classification",
             "Rash Identification",
-            "Red-Eye Triage"
+            "Red-Eye Triage",
         ]
         self.assertEqual(VALID_DOMAINS, expected_domains)
         for domain in expected_domains:
@@ -46,10 +70,10 @@ class TestDomainValidation(unittest.TestCase):
             "Red Eye Triage",  # missing hyphen
             "General Health",
             "",
-            None
+            None,
         ]
         for domain in invalid:
-            ok, msg = validate_domain(domain)
+            ok, _ = validate_domain(domain)
             self.assertFalse(ok, f"Domain '{domain}' should fail, but passed.")
 
 
@@ -80,15 +104,18 @@ class TestContextNoteValidation(unittest.TestCase):
             "This is a wound that needs stitches immediately.",
             "This is a deep burn that should be sent to a burn center.",
             "This is an eye irritation suitable for home care.",
-            "Call 911 for this wound."
+            "Call 911 for this wound.",
+            "See a doctor for this rash.",
+            "Requires immediate biopsy.",
+            "Apply OTC hydrocortisone cream.",
         ]
         for note in failing_notes:
             ok, flags = validate_context_note(note)
             self.assertFalse(ok, f"Note '{note}' should have failed disposition check.")
             self.assertTrue(any("management/disposition" in f.lower() for f in flags))
 
-    def test_multi_sentence_notes_fail(self):
-        """Notes with multiple sentences (the #1 rejection trap) must fail."""
+    def test_multi_sentence_and_multiline_notes_fail(self):
+        """Notes with multiple sentences (any casing) or multiple lines must fail."""
         multi_sentence = (
             "This is a deep partial-thickness burn on the palm that is extremely painful. "
             "It will likely need referral to a burn center for proper treatment."
@@ -97,32 +124,36 @@ class TestContextNoteValidation(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("multiple sentences" in f.lower() for f in flags))
 
+        ok_lower, flags_lower = validate_context_note("This is a burn. it is painful.")
+        self.assertFalse(ok_lower)
+        self.assertTrue(any("multiple sentences" in f.lower() for f in flags_lower))
+
+        ok_multiline, flags_multiline = validate_context_note("This is a burn.\nSecond line.")
+        self.assertFalse(ok_multiline)
+        self.assertTrue(any("multiple lines" in f.lower() for f in flags_multiline))
+
     def test_vague_notes_flagged(self):
-        """Vague descriptions (e.g. 'Red eye') must raise a warning flag for review."""
-        vague_examples = ["Red eye.", "Rash", "Wound.", "Burn"]
+        """Vague descriptions including 'This is a <noun>.' must raise a warning flag."""
+        vague_examples = ["Red eye.", "Rash", "Wound.", "Burn", "This is a rash.", "This is a burn."]
         for note in vague_examples:
             ok, flags = validate_context_note(note)
+            self.assertFalse(ok)
             self.assertTrue(any("too vague" in f.lower() for f in flags), f"Vague note '{note}' was not flagged.")
 
 
 class TestImageValidationAndDeduplication(unittest.TestCase):
     def setUp(self):
-        self.test_img_path = "/tmp/test_single_img.png"
-        self.test_multi_img_path = "/tmp/test_multi_img.gif"
-        
-        # Create a valid single test image
-        img = Image.new("RGB", (300, 300), color=(120, 150, 180))
-        img.save(self.test_img_path)
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.test_img_path = os.path.join(self.tmp_dir.name, "test_single_img.png")
+        self.test_multi_img_path = os.path.join(self.tmp_dir.name, "test_multi_img.gif")
 
-        # Create an animated/multi-frame GIF
+        Image.new("RGB", (300, 300), color=(120, 150, 180)).save(self.test_img_path)
         img1 = Image.new("RGB", (100, 100), color=(255, 0, 0))
         img2 = Image.new("RGB", (100, 100), color=(0, 255, 0))
         img1.save(self.test_multi_img_path, save_all=True, append_images=[img2], duration=100, loop=0)
 
     def tearDown(self):
-        for p in [self.test_img_path, self.test_multi_img_path]:
-            if os.path.exists(p):
-                os.remove(p)
+        self.tmp_dir.cleanup()
 
     def test_valid_image(self):
         ok, flags, info = validate_image_file(self.test_img_path)
@@ -130,16 +161,97 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         self.assertEqual(info["size"], (300, 300))
 
     def test_multi_frame_image_fails(self):
-        ok, flags, info = validate_image_file(self.test_multi_img_path)
+        ok, flags, _ = validate_image_file(self.test_multi_img_path)
         self.assertFalse(ok)
         self.assertTrue(any("multiple frames" in f.lower() for f in flags))
 
-    def test_missing_image_fails(self):
-        ok, flags, info = validate_image_file("/tmp/non_existent_image_12345.jpg")
+    def test_missing_empty_and_corrupt_images_rejected(self):
+        ok, flags, _ = validate_image_file(os.path.join(self.tmp_dir.name, "non_existent.jpg"))
         self.assertFalse(ok)
         self.assertTrue(any("not found" in f.lower() for f in flags))
 
-    def test_deduplication_exact_and_hamming(self):
+        empty_path = os.path.join(self.tmp_dir.name, "empty.jpg")
+        with open(empty_path, "wb"):
+            pass
+        res_empty = validate_task_entry(
+            {
+                "task_id": "T-EMPTY",
+                "domain": "Wound Triage",
+                "image_path": empty_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+                "qa_status": "approved",
+                "reviewer_notes": "ok",
+            }
+        )
+        self.assertFalse(res_empty["is_valid"])
+        self.assertEqual(res_empty["computed_status"], "rejected")
+
+        corrupt_path = os.path.join(self.tmp_dir.name, "corrupt.jpg")
+        with open(corrupt_path, "wb") as f:
+            f.write(b"not a real jpeg")
+        res_corrupt = validate_task_entry(
+            {
+                "task_id": "T-CORRUPT",
+                "domain": "Wound Triage",
+                "image_path": corrupt_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_corrupt["is_valid"])
+        self.assertEqual(res_corrupt["computed_status"], "rejected")
+
+    def test_unsupported_format_cutout_and_gps_rejected(self):
+        bmp_path = os.path.join(self.tmp_dir.name, "sample.bmp")
+        Image.new("RGB", (300, 300), color=(90, 90, 90)).save(bmp_path, format="BMP")
+        res_bmp = validate_task_entry(
+            {
+                "task_id": "T-BMP",
+                "domain": "Wound Triage",
+                "image_path": bmp_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_bmp["is_valid"])
+        self.assertEqual(res_bmp["computed_status"], "rejected")
+
+        cutout_path = os.path.join(self.tmp_dir.name, "cutout.png")
+        cutout = Image.new("RGB", (400, 400), color=(170, 150, 140))
+        draw = ImageDraw.Draw(cutout)
+        draw.rectangle([100, 100, 300, 300], fill=(180, 40, 40), outline=(40, 10, 10), width=4)
+        cutout.save(cutout_path)
+        res_cutout = validate_task_entry(
+            {
+                "task_id": "T-CUTOUT",
+                "domain": "Burn Classification",
+                "image_path": cutout_path,
+                "image_context": "This is a partial-thickness burn.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_cutout["is_valid"])
+        self.assertEqual(res_cutout["computed_status"], "rejected")
+
+        gps_path = os.path.join(self.tmp_dir.name, "with_gps.jpg")
+        img = Image.new("RGB", (300, 300), color=(120, 150, 180))
+        exif = Image.Exif()
+        exif[0x8825] = {2: (40.0, 51.0, 0.0), 4: (72.0, 56.0, 0.0)}
+        img.save(gps_path, format="JPEG", exif=exif)
+        res_gps = validate_task_entry(
+            {
+                "task_id": "T-GPS",
+                "domain": "Wound Triage",
+                "image_path": gps_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_gps["is_valid"])
+        self.assertEqual(res_gps["computed_status"], "rejected")
+
+    def test_deduplication_exact_hamming_and_rotations(self):
         sha1 = compute_sha256(self.test_img_path)
         sha2 = compute_sha256(self.test_img_path)
         self.assertEqual(sha1, sha2)
@@ -148,34 +260,146 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         dh2 = compute_dhash(self.test_img_path)
         self.assertEqual(hamming_distance(dh1, dh2), 0)
 
+        dedup_dir = os.path.join(self.tmp_dir.name, "dedup_case")
+        os.makedirs(dedup_dir, exist_ok=True)
+        orig_path = os.path.join(dedup_dir, "orig.png")
+        rot_path = os.path.join(dedup_dir, "rot90.png")
+        _create_textured_image(orig_path, seed=7)
+        with Image.open(orig_path) as im:
+            im.transpose(Image.Transpose.ROTATE_90).save(rot_path)
 
-class TestHumanQAGate(unittest.TestCase):
+        report = check_duplicates(dedup_dir, threshold=6)
+        self.assertEqual(len(report["exact_duplicates"]), 0)
+        self.assertEqual(len(report["near_duplicates"]), 1)
+
+        # Unreadable images must not create false near-duplicate pairs
+        corrupt_a = os.path.join(dedup_dir, "bad_a.jpg")
+        corrupt_b = os.path.join(dedup_dir, "bad_b.jpg")
+        with open(corrupt_a, "wb") as fa, open(corrupt_b, "wb") as fb:
+            fa.write(b"bad1")
+            fb.write(b"bad2")
+        report_bad = check_duplicates(dedup_dir, threshold=6)
+        self.assertEqual(len(report_bad["unreadable_files"]), 2)
+        self.assertEqual(len(report_bad["near_duplicates"]), 1)
+
+
+class TestHumanQAGateAndRegistry(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
     def test_task_status_transitions(self):
-        """A task cannot be approved unless reviewer_notes are recorded."""
+        """A task cannot be approved unless reviewer_notes are recorded and validation passes."""
+        img_path = os.path.join(self.tmp_dir.name, "valid.png")
+        Image.new("RGB", (300, 300), color=(100, 100, 100)).save(img_path)
+
         test_task = {
             "task_id": "TEST-01",
             "domain": "Wound Triage",
-            "image_path": "/tmp/test_single_img.png",
+            "image_path": img_path,
             "image_context": "This is a superficial abrasion.",
             "source_url": "https://example.org",
             "qa_status": "pending",
-            "reviewer_notes": ""
+            "reviewer_notes": "",
         }
-        img = Image.new("RGB", (300, 300), color=(100, 100, 100))
-        img.save("/tmp/test_single_img.png")
 
-        # Before human review, computed status should be needs_review
         res = validate_task_entry(test_task)
         self.assertEqual(res["computed_status"], "needs_review")
 
-        # After human review and notes added, status can be approved
         test_task["qa_status"] = "approved"
         test_task["reviewer_notes"] = "Clinically verified from source case study. No PII."
         res = validate_task_entry(test_task)
         self.assertEqual(res["computed_status"], "approved")
 
-        if os.path.exists("/tmp/test_single_img.png"):
-            os.remove("/tmp/test_single_img.png")
+    def test_inspect_image_blocks_invalid_approval_and_syncs_csv(self):
+        meta_dir = os.path.join(self.tmp_dir.name, "metadata")
+        os.makedirs(meta_dir, exist_ok=True)
+        good_img = os.path.join(self.tmp_dir.name, "good.png")
+        Image.new("RGB", (300, 300), color=(110, 120, 130)).save(good_img)
+
+        tasks_file = os.path.join(meta_dir, "tasks.json")
+        tasks = [
+            {
+                "task_id": "T-BAD",
+                "image_path": os.path.join(self.tmp_dir.name, "missing.jpg"),
+                "domain": "Wound Triage",
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+                "license": "Public domain",
+                "qa_status": "pending",
+                "qa_flags": [],
+                "reviewer_notes": "",
+            },
+            {
+                "task_id": "T-GOOD",
+                "image_path": good_img,
+                "domain": "Wound Triage",
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+                "license": "Public domain",
+                "qa_status": "pending",
+                "qa_flags": [],
+                "reviewer_notes": "",
+            },
+        ]
+        with open(tasks_file, "w", encoding="utf-8") as f:
+            json.dump(tasks, f)
+        sync_tasks_csv(tasks, os.path.join(meta_dir, "tasks.csv"))
+
+        # Approving a task with missing image must fail
+        rc_bad = update_task_qa("T-BAD", "approved", "Trying invalid approve", tasks_file, base_dir=self.tmp_dir.name)
+        self.assertEqual(rc_bad, 1)
+
+        # Approving a valid task must succeed and sync tasks.csv
+        rc_good = update_task_qa("T-GOOD", "approved", "Verified cleanly.", tasks_file, base_dir=self.tmp_dir.name)
+        self.assertEqual(rc_good, 0)
+
+        with open(tasks_file, "r", encoding="utf-8") as f:
+            updated = json.load(f)
+        self.assertEqual(check_csv_sync(updated, os.path.join(meta_dir, "tasks.csv"), base_dir=self.tmp_dir.name), [])
+
+    def test_duplicate_task_ids_and_paths_detected(self):
+        img_path = os.path.join(self.tmp_dir.name, "shared.png")
+        Image.new("RGB", (300, 300), color=(100, 120, 140)).save(img_path)
+        tasks = [
+            {
+                "task_id": "DUP-1",
+                "domain": "Wound Triage",
+                "image_path": img_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            },
+            {
+                "task_id": "DUP-1",
+                "domain": "Wound Triage",
+                "image_path": img_path,
+                "image_context": "This is a lower-leg laceration.",
+                "source_url": "https://example.org",
+            },
+        ]
+        results = validate_dataset(tasks)
+        self.assertEqual(results[1]["computed_status"], "rejected")
+        self.assertTrue(any("duplicate task_id" in e.lower() for e in results[1]["blocking_errors"]))
+        self.assertTrue(any("duplicate image_path" in e.lower() for e in results[1]["blocking_errors"]))
+
+    def test_live_repository_dataset_integrity(self):
+        """Live metadata/tasks.json, tasks.csv, and datasets/ must all pass strict validation."""
+        tasks_path = os.path.join(REPO_ROOT, "metadata", "tasks.json")
+        csv_path = os.path.join(REPO_ROOT, "metadata", "tasks.csv")
+        with open(tasks_path, "r", encoding="utf-8") as f:
+            tasks = json.load(f)
+
+        results = validate_dataset(tasks, base_dir=REPO_ROOT)
+        self.assertEqual(len(results), 20)
+        for res in results:
+            self.assertEqual(
+                res["computed_status"],
+                "approved",
+                f"Task {res['task_id']} failed live validation: {res['blocking_errors']} / {res['warning_flags']}",
+            )
+        self.assertEqual(check_csv_sync(tasks, csv_path, base_dir=REPO_ROOT), [])
 
 
 if __name__ == "__main__":

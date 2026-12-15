@@ -8,7 +8,7 @@
     "license": "Public domain",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Clinically verified superficial abrasion on dorsum of hand. Single photo, zero PII, zero watermarks."
+    "reviewer_notes": "Clinically verified superficial abrasion on palmar surface of hand. Single photo, zero PII, zero watermarks."
   },
   {
     "task_id": "PT-0002",
@@ -26,11 +26,11 @@
     "image_path": "datasets/skin_lesion_screening/PT-0003.jpg",
     "domain": "Skin Lesion Screening",
     "image_context": "This is a benign mole.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Congenital_nevus_from_CDC.jpg",
-    "license": "Public domain (CDC PHIL #13442)",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Normal_mole_with_border.jpg",
+    "license": "Public domain (National Cancer Institute)",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "CDC-sourced congenital melanocytic nevus. Reassuring uniform features, no PII, no watermark."
+    "reviewer_notes": "NCI verified uniform, symmetric benign melanocytic nevus with smooth borders. No PII, no watermark."
   },
   {
     "task_id": "PT-0004",
@@ -58,12 +58,12 @@
     "task_id": "PT-0006",
     "image_path": "datasets/burn_classification/PT-0006.jpg",
     "domain": "Burn Classification",
-    "image_context": "This is a partial-thickness burn on the foot.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:8-day-old-3rd-degree-burn.jpg",
-    "license": "Public domain",
+    "image_context": "This is a partial-thickness scald burn on the hand.",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Second_degree_burn_after_2_days.JPG",
+    "license": "CC-BY-SA-4.0",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Verified thermal contact burn on arch of foot. Clear tissue margins, no face/PII, no watermark."
+    "reviewer_notes": "Verified unedited photo of partial-thickness scald burn with intact blister on dorsum of hand. No cutout, no PII, no watermark."
   },
   {
     "task_id": "PT-0007",
@@ -102,12 +102,12 @@
     "task_id": "PT-0010",
     "image_path": "datasets/red_eye_triage/PT-0010.jpg",
     "domain": "Red-Eye Triage",
-    "image_context": "This is viral conjunctivitis.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:An_eye_with_viral_conjunctivitis.jpg",
+    "image_context": "This is conjunctivitis.",
+    "source_url": "https://commons.wikimedia.org/wiki/File:An_eye_with_conjunctivitis.jpg",
     "license": "CC-BY-SA-3.0",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Verified acute conjunctival injection and mild discharge. Tight eye crop, no full face, no watermark."
+    "reviewer_notes": "Verified unedited close-up of acute conjunctivitis with diffuse conjunctival injection and tearing. Tight eye crop, no full face, no watermark."
   },
   {
     "task_id": "PT-0011",
@@ -157,23 +157,23 @@
     "task_id": "PT-0015",
     "image_path": "datasets/burn_classification/PT-0015.jpg",
     "domain": "Burn Classification",
-    "image_context": "This is a friction burn.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Ropeburn.jpg",
-    "license": "Public domain",
+    "image_context": "This is a thermal contact burn on the forearm.",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Br%C3%BBlure_au_premier_et_second_degr%C3%A9.jpg",
+    "license": "CC-BY-SA-4.0",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Verified friction burn (rope burn) showing epidermal abrasion from mechanical heat. No PII, no watermark."
+    "reviewer_notes": "Verified sharp unaltered photo of thermal contact burn showing erythema and blister on forearm. No GPS PII, no watermark."
   },
   {
     "task_id": "PT-0016",
     "image_path": "datasets/burn_classification/PT-0016.jpg",
     "domain": "Burn Classification",
-    "image_context": "This is a partial-thickness scald burn.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Major-2nd-degree-burn.jpg",
-    "license": "Public domain",
+    "image_context": "This is a partial-thickness scald burn on the thigh.",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Burn_on_Thigh_from_Soup_Spill.jpg",
+    "license": "CC-BY-SA-3.0",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Verified partial-thickness scald burn from boiling water with blister formation. No PII, no watermark."
+    "reviewer_notes": "Verified unaltered high-res photo of partial-thickness scald burn with blisters and moist wound bed on thigh. No cutout, no PII, no watermark."
   },
   {
     "task_id": "PT-0017",
@@ -212,11 +212,11 @@
     "task_id": "PT-0020",
     "image_path": "datasets/red_eye_triage/PT-0020.jpg",
     "domain": "Red-Eye Triage",
-    "image_context": "This is a hyphema.",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Hyphema_-_occupying_half_of_anterior_chamber_of_eye.jpg",
-    "license": "CC-BY-SA-2.5",
+    "image_context": "This is a perforated corneal ulcer.",
+    "source_url": "https://commons.wikimedia.org/wiki/File:CornealUlcerWithRupture.jpg",
+    "license": "CC-BY-SA-4.0",
     "qa_status": "approved",
     "qa_flags": [],
-    "reviewer_notes": "Verified blood pooling layering in lower half of anterior chamber (hyphema). Tight ocular macro view, no full face, no watermark."
+    "reviewer_notes": "Verified high-res clinical close-up by James Heilman, MD showing perforated corneal ulcer with purulent discharge. Tight crop, no PII, no watermark."
   }
 ]

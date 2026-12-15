@@ -12,7 +12,10 @@
         2816,
         2112
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 36.8,
+      "border_flat_pct": 1.5
     }
   },
   {
@@ -28,7 +31,11 @@
         750,
         563
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Adobe Photoshop Elements 3.0 Windows",
+      "sharpness_var": 67.9,
+      "border_flat_pct": 10.8
     }
   },
   {
@@ -41,10 +48,13 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        1323,
-        844
+        2700,
+        1800
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 69.4,
+      "border_flat_pct": 1.0
     }
   },
   {
@@ -60,7 +70,11 @@
         2450,
         1705
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Microsoft Windows Photo Gallery 6.0.6001.18000",
+      "sharpness_var": 89.5,
+      "border_flat_pct": 5.0
     }
   },
   {
@@ -76,7 +90,11 @@
         1288,
         966
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "GIMP 2.10.22",
+      "sharpness_var": 339.1,
+      "border_flat_pct": 14.6
     }
   },
   {
@@ -89,10 +107,13 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        2816,
-        2112
+        5184,
+        3456
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 25.0,
+      "border_flat_pct": 10.3
     }
   },
   {
@@ -108,7 +129,10 @@
         1944,
         2592
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 30.2,
+      "border_flat_pct": 1.0
     }
   },
   {
@@ -124,7 +148,11 @@
         4252,
         2607
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Microsoft Windows Photo Gallery 6.0.6001.18000",
+      "sharpness_var": 40.2,
+      "border_flat_pct": 17.6
     }
   },
   {
@@ -140,7 +168,10 @@
         1480,
         1247
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 132.1,
+      "border_flat_pct": 1.9
     }
   },
   {
@@ -153,10 +184,14 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        915,
-        640
+        2592,
+        1944
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Microsoft Windows Photo Gallery 6.0.6001.18000",
+      "sharpness_var": 36.3,
+      "border_flat_pct": 4.4
     }
   },
   {
@@ -172,7 +207,11 @@
         979,
         734
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Ver.1.0",
+      "sharpness_var": 237.3,
+      "border_flat_pct": 8.1
     }
   },
   {
@@ -188,7 +227,10 @@
         3732,
         2352
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 58.2,
+      "border_flat_pct": 4.4
     }
   },
   {
@@ -204,7 +246,10 @@
         1449,
         1265
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 31.8,
+      "border_flat_pct": 24.3
     }
   },
   {
@@ -220,7 +265,11 @@
         1023,
         816
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "GIMP 2.8.18",
+      "sharpness_var": 622.1,
+      "border_flat_pct": 2.4
     }
   },
   {
@@ -233,10 +282,13 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        600,
-        800
+        4080,
+        3072
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 34.0,
+      "border_flat_pct": 1.5
     }
   },
   {
@@ -249,10 +301,13 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        600,
-        800
+        3341,
+        1832
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 45.6,
+      "border_flat_pct": 4.4
     }
   },
   {
@@ -268,7 +323,10 @@
         1907,
         1200
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 339.5,
+      "border_flat_pct": 1.5
     }
   },
   {
@@ -284,7 +342,11 @@
         3112,
         2637
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "Microsoft Windows Photo Gallery 6.0.6001.18000",
+      "sharpness_var": 86.8,
+      "border_flat_pct": 2.0
     }
   },
   {
@@ -300,7 +362,10 @@
         2506,
         1926
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "sharpness_var": 36.2,
+      "border_flat_pct": 2.0
     }
   },
   {
@@ -313,10 +378,14 @@
     "image_info": {
       "format": "JPEG",
       "size": [
-        762,
-        587
+        2797,
+        2433
       ],
-      "mode": "RGB"
+      "mode": "RGB",
+      "has_gps_coords": false,
+      "software": "11.3.1",
+      "sharpness_var": 38.3,
+      "border_flat_pct": 1.0
     }
   }
 ]

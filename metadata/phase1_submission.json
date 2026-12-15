@@ -27,7 +27,7 @@
   {
     "domain": "Burn Classification",
     "image_path": "datasets/burn_classification/PT-0006.jpg",
-    "image_context": "This is a partial-thickness burn on the foot."
+    "image_context": "This is a partial-thickness scald burn on the hand."
   },
   {
     "domain": "Rash Identification",
@@ -47,7 +47,7 @@
   {
     "domain": "Red-Eye Triage",
     "image_path": "datasets/red_eye_triage/PT-0010.jpg",
-    "image_context": "This is viral conjunctivitis."
+    "image_context": "This is conjunctivitis."
   },
   {
     "domain": "Wound Triage",
@@ -72,12 +72,12 @@
   {
     "domain": "Burn Classification",
     "image_path": "datasets/burn_classification/PT-0015.jpg",
-    "image_context": "This is a friction burn."
+    "image_context": "This is a thermal contact burn on the forearm."
   },
   {
     "domain": "Burn Classification",
     "image_path": "datasets/burn_classification/PT-0016.jpg",
-    "image_context": "This is a partial-thickness scald burn."
+    "image_context": "This is a partial-thickness scald burn on the thigh."
   },
   {
     "domain": "Rash Identification",
@@ -97,6 +97,6 @@
   {
     "domain": "Red-Eye Triage",
     "image_path": "datasets/red_eye_triage/PT-0020.jpg",
-    "image_context": "This is a hyphema."
+    "image_context": "This is a perforated corneal ulcer."
   }
 ]

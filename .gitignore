@@ -4,15 +4,27 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Python
+# Python & Packaging
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+src/*.egg-info/
+dist/
+build/
+.eggs/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 *.log
 
-# Temp
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# Temp & Scratch
 tmp/
 scratch/

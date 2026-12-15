@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Auto-sync script for Project Aid: Healthcare Multimodal Triage
-# Validates QA checks and unit tests before committing and pushing tracked project paths.
+# Sync script for AegisMed Triage
+# Verifies schemas, QA rules, deduplication, integrity manifest, and tests before pushing.
 
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_DIR"
 
+export PYTHONPATH="${REPO_DIR}/src:${PYTHONPATH:-}"
+
 if [ -n "$(git status --porcelain)" ]; then
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Changes detected. Running QA validation and tests before sync..."
-    python3 tools/validate_task.py
-    python3 tools/deduplicate.py --dir datasets --threshold 6
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Changes detected. Running AegisMed Triage verification suite..."
+    python3 -m aegismed_triage schema-check
+    python3 -m aegismed_triage validate --strict
+    python3 -m aegismed_triage dedup --dir datasets --threshold 6 --strict
+    python3 -m aegismed_triage manifest
     python3 -m unittest tests/test_validation.py
 
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Verification passed. Syncing to GitHub..."
     git add -u
-    git add -- assets datasets metadata raw_downloads tests tools README.md .gitignore Project_Aid_Expert_Instructions.pdf
+    git add -- .github assets datasets docs metadata raw_downloads schemas src tests tools \
+        README.md .gitignore LICENSE Makefile pyproject.toml CHANGELOG.md SECURITY.md
     if [ -n "$(git diff --cached --name-only)" ]; then
         git commit -m "chore(sync): auto-sync verified dataset and tooling $(date '+%Y-%m-%d %H:%M:%S')"
         git push origin main

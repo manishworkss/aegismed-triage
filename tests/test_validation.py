@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-Project Aid — Comprehensive Validation & Tool Test Suite
-Tests validation logic, QA gates, deduplication, and repository integrity.
+AegisMed Triage — Comprehensive Validation, Schema, Manifest & Tool Test Suite
 """
 
 import json
@@ -12,13 +11,18 @@ import tempfile
 import unittest
 from PIL import Image, ImageDraw
 
-# Add tools directory to path
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+for rel_dir in ("src", "tools"):
+    abs_dir = os.path.join(REPO_ROOT, rel_dir)
+    if abs_dir not in sys.path:
+        sys.path.insert(0, abs_dir)
 
-from deduplicate import check_duplicates, compute_dhash, compute_sha256, hamming_distance
-from inspect_image import update_task_qa
-from validate_task import (
+from aegismed_triage.cli import main as cli_main  # noqa: E402
+from aegismed_triage.manifest import verify_manifest, write_manifest  # noqa: E402
+from aegismed_triage.schema import validate_repository_schemas  # noqa: E402
+from deduplicate import check_duplicates, compute_dhash, compute_sha256, hamming_distance  # noqa: E402
+from inspect_image import update_task_qa  # noqa: E402
+from validate_task import (  # noqa: E402
     VALID_DOMAINS,
     check_csv_sync,
     sync_tasks_csv,
@@ -47,7 +51,7 @@ def _create_textured_image(path: str, size=(320, 320), seed: int = 42, fmt: str 
 
 class TestDomainValidation(unittest.TestCase):
     def test_valid_pdf_domains(self):
-        """All 5 exact domain strings from PDF Page 3 must pass."""
+        """All 5 exact canonical clinical domain strings must pass."""
         expected_domains = [
             "Wound Triage",
             "Skin Lesion Screening",
@@ -67,7 +71,7 @@ class TestDomainValidation(unittest.TestCase):
             "Wound Care",
             "Dermatology",
             "Eye",
-            "Red Eye Triage",  # missing hyphen
+            "Red Eye Triage",
             "General Health",
             "",
             None,
@@ -79,8 +83,8 @@ class TestDomainValidation(unittest.TestCase):
 
 class TestContextNoteValidation(unittest.TestCase):
     def test_pdf_worked_examples_pass(self):
-        """The 10 official worked examples from PDF Pages 9-13 must all pass."""
-        pdf_worked_examples = [
+        """The 10 official worked examples must all pass."""
+        worked_examples = [
             "This is a diabetic foot ulcer.",
             "This is a superficial abrasion.",
             "This is melanoma.",
@@ -92,9 +96,9 @@ class TestContextNoteValidation(unittest.TestCase):
             "This is bacterial conjunctivitis.",
             "This is a subconjunctival hemorrhage.",
         ]
-        for note in pdf_worked_examples:
+        for note in worked_examples:
             ok, flags = validate_context_note(note)
-            self.assertTrue(ok, f"Official PDF example '{note}' failed validation: {flags}")
+            self.assertTrue(ok, f"Example '{note}' failed validation: {flags}")
 
     def test_disposition_and_advice_fails(self):
         """Context notes containing disposition, urgency, or treatment advice must fail."""
@@ -272,7 +276,6 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         self.assertEqual(len(report["exact_duplicates"]), 0)
         self.assertEqual(len(report["near_duplicates"]), 1)
 
-        # Unreadable images must not create false near-duplicate pairs
         corrupt_a = os.path.join(dedup_dir, "bad_a.jpg")
         corrupt_b = os.path.join(dedup_dir, "bad_b.jpg")
         with open(corrupt_a, "wb") as fa, open(corrupt_b, "wb") as fb:
@@ -283,7 +286,7 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         self.assertEqual(len(report_bad["near_duplicates"]), 1)
 
 
-class TestHumanQAGateAndRegistry(unittest.TestCase):
+class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
     def setUp(self):
         self.tmp_dir = tempfile.TemporaryDirectory()
 
@@ -348,11 +351,9 @@ class TestHumanQAGateAndRegistry(unittest.TestCase):
             json.dump(tasks, f)
         sync_tasks_csv(tasks, os.path.join(meta_dir, "tasks.csv"))
 
-        # Approving a task with missing image must fail
         rc_bad = update_task_qa("T-BAD", "approved", "Trying invalid approve", tasks_file, base_dir=self.tmp_dir.name)
         self.assertEqual(rc_bad, 1)
 
-        # Approving a valid task must succeed and sync tasks.csv
         rc_good = update_task_qa("T-GOOD", "approved", "Verified cleanly.", tasks_file, base_dir=self.tmp_dir.name)
         self.assertEqual(rc_good, 0)
 
@@ -384,8 +385,23 @@ class TestHumanQAGateAndRegistry(unittest.TestCase):
         self.assertTrue(any("duplicate task_id" in e.lower() for e in results[1]["blocking_errors"]))
         self.assertTrue(any("duplicate image_path" in e.lower() for e in results[1]["blocking_errors"]))
 
-    def test_live_repository_dataset_integrity(self):
-        """Live metadata/tasks.json, tasks.csv, and datasets/ must all pass strict validation."""
+    def test_manifest_tamper_detection(self):
+        ds_dir = os.path.join(self.tmp_dir.name, "datasets")
+        os.makedirs(ds_dir, exist_ok=True)
+        img = os.path.join(ds_dir, "PT-0001.png")
+        Image.new("RGB", (300, 300), color=(90, 120, 150)).save(img)
+
+        write_manifest(base_dir=self.tmp_dir.name)
+        ok, errs = verify_manifest(base_dir=self.tmp_dir.name)
+        self.assertTrue(ok, f"Expected manifest verification to pass: {errs}")
+
+        Image.new("RGB", (300, 300), color=(10, 20, 30)).save(img)
+        ok_tamper, errs_tamper = verify_manifest(base_dir=self.tmp_dir.name)
+        self.assertFalse(ok_tamper)
+        self.assertTrue(any("checksum mismatch" in e.lower() for e in errs_tamper))
+
+    def test_live_repository_dataset_schemas_and_cli(self):
+        """Live registry, schemas, CSV parity, and unified CLI must all pass cleanly."""
         tasks_path = os.path.join(REPO_ROOT, "metadata", "tasks.json")
         csv_path = os.path.join(REPO_ROOT, "metadata", "tasks.csv")
         with open(tasks_path, "r", encoding="utf-8") as f:
@@ -400,6 +416,8 @@ class TestHumanQAGateAndRegistry(unittest.TestCase):
                 f"Task {res['task_id']} failed live validation: {res['blocking_errors']} / {res['warning_flags']}",
             )
         self.assertEqual(check_csv_sync(tasks, csv_path, base_dir=REPO_ROOT), [])
+        self.assertEqual(validate_repository_schemas(base_dir=REPO_ROOT), [])
+        self.assertEqual(cli_main(["schema-check", "--base-dir", REPO_ROOT]), 0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegismed-triage"
+version = "1.0.0"
+description = "Enterprise Clinical Multimodal Triage Curation, Quality Assurance, and Safety Verification Pipeline"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [
+  { name = "AegisMed Triage Maintainers" }
+]
+keywords = ["healthcare", "medical-ai", "multimodal", "triage", "clinical-qa", "dataset-curation"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Healthcare Industry",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
+dependencies = [
+  "Pillow>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0.0",
+  "ruff>=0.4.0",
+  "mypy>=1.8.0",
+  "jsonschema>=4.20.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/manishworkss/aegismed-triage"
+Repository = "https://github.com/manishworkss/aegismed-triage"
+Issues = "https://github.com/manishworkss/aegismed-triage/issues"
+
+[project.scripts]
+aegismed-triage = "aegismed_triage.cli:main"
+aegismed-validate = "aegismed_triage.validation:main"
+aegismed-inspect = "aegismed_triage.inspection:main"
+aegismed-dedup = "aegismed_triage.deduplication:main"
+aegismed-manifest = "aegismed_triage.manifest:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tools"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 110
+src = ["src", "tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

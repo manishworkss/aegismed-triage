@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Background auto-sync watcher for Project Aid.
+Background auto-sync watcher for AegisMed Triage.
 Checks for workspace changes every 2.5 minutes (150s) and runs auto_sync.sh.
 """
 
@@ -25,7 +25,7 @@ signal.signal(signal.SIGTERM, _handle_stop)
 
 
 def main() -> int:
-    print("Project Aid auto-sync daemon started. Checking every 150 seconds...")
+    print("AegisMed Triage auto-sync daemon started. Checking every 150 seconds...")
     while _RUNNING:
         time.sleep(150)
         if not _RUNNING:
@@ -39,7 +39,7 @@ def main() -> int:
                 print(f"[AutoSync] {res.stdout.strip()}")
         except Exception as exc:
             print(f"[AutoSync Error] {exc}", file=sys.stderr)
-    print("Project Aid auto-sync daemon stopped.")
+    print("AegisMed Triage auto-sync daemon stopped.")
     return 0
 
 

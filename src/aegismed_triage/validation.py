@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageFilter, ImageStat
@@ -127,7 +128,7 @@ def validate_context_note(note: str) -> Tuple[bool, List[str]]:
         flags.append("Context note contains multiple lines; must be a single short sentence.")
 
     words = clean_note.split()
-    if len(words) > 16:
+    if len(words) > 15:
         flags.append(f"Context note is too long ({len(words)} words). Aim for a few words (<= 15 words).")
 
     sentence_segments = [s for s in re.split(r"[.!?]+(?:\s+|$)", clean_note) if s.strip()]
@@ -184,21 +185,72 @@ def _compute_border_flatness(rgb_img: Image.Image) -> float:
 
 
 def _inspect_exif_metadata(img: Image.Image) -> Dict[str, Any]:
-    """Extracts privacy-relevant EXIF fields (GPS coordinates and editing software)."""
+    """Extracts privacy-relevant EXIF fields (GPS coordinates, author/comment PII, and editing software)."""
     exif = img.getexif()
     if not exif:
-        return {"has_gps_coords": False, "software": ""}
+        return {"has_gps_coords": False, "software": "", "pii_tags": []}
 
     has_gps_coords = False
     if 0x8825 in exif:
         try:
             gps_ifd = exif.get_ifd(0x8825)
-            has_gps_coords = 2 in gps_ifd or 4 in gps_ifd
+            has_gps_coords = bool(gps_ifd) and any(
+                tag in gps_ifd for tag in (1, 2, 3, 4, 5, 6, 29)
+            )
         except Exception:
             has_gps_coords = False
 
+    pii_tags: List[str] = []
+    for tag_id, label in ((0x013B, "Artist"), (0x9C9D, "XPAuthor"), (0x9286, "UserComment")):
+        val = exif.get(tag_id)
+        if isinstance(val, bytes):
+            encoding = "utf-16-le" if tag_id == 0x9C9D else "utf-8"
+            text_val = val.decode(encoding, errors="ignore").replace("\x00", "").strip()
+        else:
+            text_val = str(val or "").replace("\x00", "").strip()
+        if text_val:
+            pii_tags.append(label)
+
     software = str(exif.get(0x0131, "") or "").strip()
-    return {"has_gps_coords": has_gps_coords, "software": software}
+    return {"has_gps_coords": has_gps_coords, "software": software, "pii_tags": pii_tags}
+
+
+def _resolve_image_path(image_path: str, base_dir: str) -> Tuple[Optional[str], Optional[str]]:
+    """Resolves image_path and blocks relative path traversal outside base_dir."""
+    base_abs = os.path.abspath(base_dir)
+    if os.path.isabs(image_path):
+        target_abs = os.path.abspath(image_path)
+        if base_dir != "." and os.path.commonpath([base_abs, target_abs]) != base_abs:
+            return None, f"Image path '{image_path}' escapes base directory '{base_dir}'."
+        return target_abs, None
+
+    target_abs = os.path.abspath(os.path.join(base_abs, image_path))
+    if os.path.commonpath([base_abs, target_abs]) != base_abs:
+        return None, f"Image path '{image_path}' escapes base directory '{base_dir}'."
+    return target_abs, None
+
+
+def _atomic_write_json(path: str, data: Any) -> None:
+    """Atomically writes JSON to path using a temporary file and os.replace."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
+def _sanitize_csv_cell(value: Any) -> str:
+    """Neutralizes spreadsheet formula injection prefixes (=, +, -, @, tab, CR)."""
+    text = str(value if value is not None else "")
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
 
 
 def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, List[str], Dict[str, Any]]:
@@ -212,7 +264,9 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
     if not image_path or not isinstance(image_path, str):
         return False, ["Image path is missing or invalid."], info
 
-    full_path = os.path.join(base_dir, image_path) if not os.path.isabs(image_path) else image_path
+    full_path, path_err = _resolve_image_path(image_path, base_dir)
+    if path_err or full_path is None:
+        return False, [path_err or "Invalid image path."], info
 
     if not os.path.exists(full_path):
         return False, [f"Image file not found: {image_path}"], info
@@ -267,6 +321,11 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
             info["has_gps_coords"] = exif_meta["has_gps_coords"]
             if exif_meta["software"]:
                 info["software"] = exif_meta["software"]
+            if exif_meta["pii_tags"]:
+                info["pii_tags"] = exif_meta["pii_tags"]
+                flags.append(
+                    f"Embedded EXIF PII tags detected ({', '.join(exif_meta['pii_tags'])}). Strip metadata."
+                )
             if exif_meta["has_gps_coords"]:
                 flags.append("Embedded EXIF GPS coordinates detected (PII privacy risk). Strip GPS metadata.")
 
@@ -279,7 +338,12 @@ def validate_image_file(image_path: str, base_dir: str = ".") -> Tuple[bool, Lis
             info["sharpness_var"] = round(lap_var, 1)
             info["border_flat_pct"] = round(border_flat_pct, 1)
 
-            if gray_std > MIN_SCENE_STDDEV:
+            if gray_std <= MIN_SCENE_STDDEV:
+                flags.append(
+                    f"Image has near-zero visual variance (stddev {gray_std:.1f} <= {MIN_SCENE_STDDEV}); "
+                    "blank or solid-color frames are not valid clinical photographs."
+                )
+            else:
                 if border_flat_pct >= CUTOUT_BORDER_FLAT_PCT:
                     flags.append(
                         f"Suspected edited/cutout background ({border_flat_pct:.1f}% uniform border). "
@@ -324,7 +388,10 @@ def _is_blocking_image_flag(flag: str) -> bool:
         "multiple frames",
         "edited/cutout background",
         "blurry or heavily compressed",
+        "near-zero visual variance",
+        "escapes base directory",
         "gps coordinates",
+        "exif pii tags",
     )
     return any(marker in lower for marker in blocking_markers)
 
@@ -430,28 +497,37 @@ def validate_dataset(tasks: List[Dict[str, Any]], base_dir: str = ".") -> List[D
 
 
 def sync_tasks_csv(tasks: List[Dict[str, Any]], csv_path: str) -> None:
-    """Writes tasks.csv synchronized with tasks.json."""
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
-        writer.writeheader()
-        for task in tasks:
-            if task.get("_schema_note"):
-                continue
-            flags = task.get("qa_flags", [])
-            flags_str = "; ".join(flags) if isinstance(flags, list) else str(flags or "")
-            writer.writerow(
-                {
-                    "task_id": task.get("task_id", ""),
-                    "domain": task.get("domain", ""),
-                    "image_path": task.get("image_path", ""),
-                    "image_context": task.get("image_context", ""),
-                    "source_url": task.get("source_url", ""),
-                    "license": task.get("license", ""),
-                    "qa_status": task.get("qa_status", "pending"),
-                    "qa_flags": flags_str,
-                    "reviewer_notes": task.get("reviewer_notes", ""),
-                }
-            )
+    """Atomically writes tasks.csv synchronized with tasks.json."""
+    parent = os.path.dirname(os.path.abspath(csv_path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".csv", dir=parent)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
+            writer.writeheader()
+            for task in tasks:
+                if task.get("_schema_note"):
+                    continue
+                flags = task.get("qa_flags", [])
+                flags_str = "; ".join(flags) if isinstance(flags, list) else str(flags or "")
+                writer.writerow(
+                    {
+                        "task_id": _sanitize_csv_cell(task.get("task_id", "")),
+                        "domain": _sanitize_csv_cell(task.get("domain", "")),
+                        "image_path": _sanitize_csv_cell(task.get("image_path", "")),
+                        "image_context": _sanitize_csv_cell(task.get("image_context", "")),
+                        "source_url": _sanitize_csv_cell(task.get("source_url", "")),
+                        "license": _sanitize_csv_cell(task.get("license", "")),
+                        "qa_status": _sanitize_csv_cell(task.get("qa_status", "pending")),
+                        "qa_flags": _sanitize_csv_cell(flags_str),
+                        "reviewer_notes": _sanitize_csv_cell(task.get("reviewer_notes", "")),
+                    }
+                )
+        os.replace(tmp_path, csv_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def build_phase1_payload(
@@ -498,7 +574,7 @@ def check_csv_sync(tasks: List[Dict[str, Any]], csv_path: str, base_dir: str = "
             "qa_status",
             "reviewer_notes",
         ):
-            if str(task.get(field, "")) != str(row.get(field, "")):
+            if _sanitize_csv_cell(task.get(field, "")) != str(row.get(field, "")):
                 mismatches.append(f"{tid} CSV field '{field}' out of sync with tasks.json.")
     return mismatches
 
@@ -575,8 +651,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     qa_results_path = (
         args.qa_results if os.path.isabs(args.qa_results) else os.path.join(args.base_dir, args.qa_results)
     )
-    with open(qa_results_path, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
+    _atomic_write_json(qa_results_path, results)
     print(f"QA audit results saved to: {qa_results_path}")
 
     if args.export_phase1:
@@ -586,8 +661,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if os.path.isabs(args.export_phase1)
             else os.path.join(args.base_dir, args.export_phase1)
         )
-        with open(export_path, "w", encoding="utf-8") as f:
-            json.dump(clean_payload, f, indent=2)
+        _atomic_write_json(export_path, clean_payload)
         p1_schema = os.path.join(args.base_dir, "schemas/phase1_submission.schema.json")
         if os.path.exists(p1_schema):
             p1_errs = validate_against_schema(clean_payload, p1_schema)

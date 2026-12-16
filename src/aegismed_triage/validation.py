@@ -154,14 +154,23 @@ def validate_context_note(note: str) -> Tuple[bool, List[str]]:
     return len(flags) == 0, flags
 
 
+def _pixel_rgb(rgb_img: Image.Image, xy: Tuple[int, int]) -> Tuple[int, int, int]:
+    """Returns an (R, G, B) tuple for a pixel coordinate."""
+    px = rgb_img.getpixel(xy)
+    if isinstance(px, tuple) and len(px) >= 3:
+        return (int(px[0]), int(px[1]), int(px[2]))
+    val = int(px) if isinstance(px, (int, float)) else 0
+    return (val, val, val)
+
+
 def _compute_border_flatness(rgb_img: Image.Image) -> float:
     """Returns max percentage of perimeter pixels matching any corner pixel within tolerance."""
     w, h = rgb_img.size
     corners = [
-        rgb_img.getpixel((0, 0)),
-        rgb_img.getpixel((w - 1, 0)),
-        rgb_img.getpixel((0, h - 1)),
-        rgb_img.getpixel((w - 1, h - 1)),
+        _pixel_rgb(rgb_img, (0, 0)),
+        _pixel_rgb(rgb_img, (w - 1, 0)),
+        _pixel_rgb(rgb_img, (0, h - 1)),
+        _pixel_rgb(rgb_img, (w - 1, h - 1)),
     ]
     step_x = max(1, w // 50)
     step_y = max(1, h // 50)
@@ -173,13 +182,13 @@ def _compute_border_flatness(rgb_img: Image.Image) -> float:
     )
     if not border_pts:
         return 0.0
+    border_pixels = [_pixel_rgb(rgb_img, pt) for pt in border_pts]
     max_flat = 0.0
     for corner in corners:
-        same_count = sum(
-            1
-            for pt in border_pts
-            if sum(abs(a - b) for a, b in zip(rgb_img.getpixel(pt), corner)) <= 6
-        )
+        same_count = 0
+        for px in border_pixels:
+            if sum(abs(a - b) for a, b in zip(px, corner)) <= 6:
+                same_count += 1
         max_flat = max(max_flat, 100.0 * same_count / len(border_pts))
     return max_flat
 

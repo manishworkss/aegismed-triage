@@ -28,7 +28,8 @@ def load_tasks(tasks_path: str = "metadata/tasks.json") -> List[Dict[str, Any]]:
     if not os.path.exists(tasks_path):
         return []
     with open(tasks_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
 
 
 def save_tasks(tasks: List[Dict[str, Any]], tasks_path: str = "metadata/tasks.json") -> None:

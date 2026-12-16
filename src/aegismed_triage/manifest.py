@@ -9,7 +9,7 @@ import hashlib
 import os
 import sys
 import tempfile
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 TRACKED_DIRECTORIES = ("datasets", "raw_downloads", "schemas")
 TRACKED_FILES = (
@@ -115,7 +115,7 @@ def verify_manifest(base_dir: str = ".", manifest_rel: str = DEFAULT_MANIFEST_PA
     return len(errors) == 0, errors
 
 
-def main(argv: List[str] = None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate or verify AegisMed Triage SHA-256 integrity manifest."
     )

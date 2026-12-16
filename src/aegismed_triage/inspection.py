@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional
 from PIL import Image
 
 from aegismed_triage.validation import (
+    _atomic_write_json,
+    _resolve_image_path,
     build_phase1_payload,
     sync_tasks_csv,
     validate_dataset,
@@ -30,9 +32,8 @@ def load_tasks(tasks_path: str = "metadata/tasks.json") -> List[Dict[str, Any]]:
 
 
 def save_tasks(tasks: List[Dict[str, Any]], tasks_path: str = "metadata/tasks.json") -> None:
-    """Persists task entries to tasks.json."""
-    with open(tasks_path, "w", encoding="utf-8") as f:
-        json.dump(tasks, f, indent=2)
+    """Atomically persists task entries to tasks.json."""
+    _atomic_write_json(tasks_path, tasks)
 
 
 def _resolve_base_dir(tasks_path: str, base_dir: str = ".") -> str:
@@ -65,7 +66,10 @@ def inspect_task(task_id: str, tasks_path: str = "metadata/tasks.json", base_dir
 
     res = validate_task_entry(target, base_dir=resolved_base)
     img_rel = target.get("image_path", "")
-    img_path = img_rel if os.path.isabs(img_rel) else os.path.join(resolved_base, img_rel)
+    img_path, path_err = _resolve_image_path(img_rel, resolved_base)
+    if path_err or img_path is None:
+        print(f"\n⚠️ Invalid image path: {path_err}")
+        return 1
 
     print("\n========================================================")
     print(f"     AegisMed Triage — Task Inspection: {task_id}")
@@ -155,14 +159,12 @@ def update_task_qa(
 
     qa_results_path = os.path.join(metadata_dir, "qa_results.json")
     results = validate_dataset(tasks, base_dir=resolved_base)
-    with open(qa_results_path, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
+    _atomic_write_json(qa_results_path, results)
 
     phase1_path = os.path.join(metadata_dir, "phase1_submission.json")
     if os.path.exists(phase1_path):
         payload = build_phase1_payload(tasks, results, base_dir=resolved_base)
-        with open(phase1_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
+        _atomic_write_json(phase1_path, payload)
 
     print(f"✅ Successfully updated Task '{task_id}': status='{new_status}', flags={len(all_flags)}")
     return 0

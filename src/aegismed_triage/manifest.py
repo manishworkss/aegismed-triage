@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import os
 import sys
+import tempfile
 from typing import Dict, List, Tuple
 
 TRACKED_DIRECTORIES = ("datasets", "raw_downloads", "schemas")
@@ -60,13 +61,21 @@ def build_manifest(base_dir: str = ".") -> Dict[str, str]:
 
 
 def write_manifest(base_dir: str = ".", output_rel: str = DEFAULT_MANIFEST_PATH) -> str:
-    """Writes SHA-256 manifest in standard sha256sum format."""
+    """Atomically writes SHA-256 manifest in standard sha256sum format."""
     manifest = build_manifest(base_dir=base_dir)
     out_path = os.path.join(base_dir, output_rel) if not os.path.isabs(output_rel) else output_rel
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        for rel_path, digest in manifest.items():
-            f.write(f"{digest}  {rel_path}\n")
+    parent = os.path.dirname(os.path.abspath(out_path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".sha256", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            for rel_path, digest in manifest.items():
+                f.write(f"{digest}  {rel_path}\n")
+        os.replace(tmp_path, out_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
     return out_path
 
 

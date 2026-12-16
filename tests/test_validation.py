@@ -136,6 +136,12 @@ class TestContextNoteValidation(unittest.TestCase):
         self.assertFalse(ok_multiline)
         self.assertTrue(any("multiple lines" in f.lower() for f in flags_multiline))
 
+        ok_decimal, flags_decimal = validate_context_note("This is a 2.5 cm superficial abrasion.")
+        self.assertTrue(ok_decimal, f"Decimal in note caused false split: {flags_decimal}")
+
+        ok_abbr, flags_abbr = validate_context_note("This is dermatitis (e.g. contact dermatitis).")
+        self.assertTrue(ok_abbr, f"Abbreviation in note caused false split: {flags_abbr}")
+
     def test_vague_notes_flagged(self):
         """Vague descriptions including 'This is a <noun>.' must raise a warning flag."""
         vague_examples = ["Red eye.", "Rash", "Wound.", "Burn", "This is a rash.", "This is a burn."]
@@ -480,6 +486,10 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
         ok_tamper, errs_tamper = verify_manifest(base_dir=self.tmp_dir.name)
         self.assertFalse(ok_tamper)
         self.assertTrue(any("checksum mismatch" in e.lower() for e in errs_tamper))
+
+        ok_trav, errs_trav = verify_manifest(base_dir=self.tmp_dir.name, manifest_rel="../outside.sha256")
+        self.assertFalse(ok_trav)
+        self.assertTrue(any("escapes base directory" in e.lower() for e in errs_trav))
 
     def test_live_repository_dataset_schemas_and_cli(self):
         """Live registry, schemas, CSV parity, and unified CLI must all pass cleanly."""

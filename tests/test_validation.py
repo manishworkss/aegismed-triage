@@ -5,7 +5,6 @@ AegisMed Triage — Comprehensive Validation, Schema, Manifest & Tool Test Suite
 
 import json
 import os
-import random
 import sys
 import tempfile
 import unittest
@@ -35,18 +34,18 @@ from validate_task import (  # noqa: E402
 )
 
 
-def _create_textured_image(path: str, size=(320, 320), seed: int = 42, fmt: str = "PNG") -> None:
-    """Creates a realistic high-contrast patterned image for sharpness/dedup testing."""
-    rng = random.Random(seed)
-    img = Image.new("RGB", size, (180, 140, 120))
-    draw = ImageDraw.Draw(img)
-    for _ in range(80):
-        x0 = rng.randint(0, size[0] - 20)
-        y0 = rng.randint(0, size[1] - 20)
-        x1 = x0 + rng.randint(10, 60)
-        y1 = y0 + rng.randint(10, 60)
-        color = (rng.randint(40, 230), rng.randint(40, 230), rng.randint(40, 230))
-        draw.rectangle([x0, y0, x1, y1], fill=color, outline=(20, 20, 20))
+def _create_natural_image(path: str, size=(320, 320), fmt: str = "PNG") -> None:
+    """Creates a smooth, natural-like textured gradient image that passes photo quality checks."""
+    img = Image.new("RGB", size)
+    pixels = img.load()
+    w, h = size
+    for y in range(h):
+        for x in range(w):
+            tex = ((x * 7 + y * 13) % 19) - 9
+            r = max(0, min(255, int(80 + 120 * (x / w)) + tex))
+            g = max(0, min(255, int(70 + 110 * (y / h)) + tex))
+            b = max(0, min(255, int(90 + 90 * ((x + y) / (w + h))) + tex))
+            pixels[x, y] = (r, g, b)
     img.save(path, format=fmt)
 
 
@@ -155,7 +154,7 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         self.test_img_path = os.path.join(self.tmp_dir.name, "test_single_img.png")
         self.test_multi_img_path = os.path.join(self.tmp_dir.name, "test_multi_img.gif")
 
-        Image.new("RGB", (300, 300), color=(120, 150, 180)).save(self.test_img_path)
+        _create_natural_image(self.test_img_path, size=(300, 300))
         img1 = Image.new("RGB", (100, 100), color=(255, 0, 0))
         img2 = Image.new("RGB", (100, 100), color=(0, 255, 0))
         img1.save(self.test_multi_img_path, save_all=True, append_images=[img2], duration=100, loop=0)
@@ -243,10 +242,11 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         self.assertEqual(res_cutout["computed_status"], "rejected")
 
         gps_path = os.path.join(self.tmp_dir.name, "with_gps.jpg")
-        img = Image.new("RGB", (300, 300), color=(120, 150, 180))
+        _create_natural_image(gps_path, size=(300, 300), fmt="JPEG")
         exif = Image.Exif()
         exif[0x8825] = {2: (40.0, 51.0, 0.0), 4: (72.0, 56.0, 0.0)}
-        img.save(gps_path, format="JPEG", exif=exif)
+        with Image.open(gps_path) as gps_img:
+            gps_img.save(gps_path, format="JPEG", exif=exif)
         res_gps = validate_task_entry(
             {
                 "task_id": "T-GPS",
@@ -258,6 +258,53 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         )
         self.assertFalse(res_gps["is_valid"])
         self.assertEqual(res_gps["computed_status"], "rejected")
+
+    def test_blank_solid_image_path_traversal_and_exif_pii_rejected(self):
+        blank_path = os.path.join(self.tmp_dir.name, "blank.png")
+        Image.new("RGB", (300, 300), color=(120, 150, 180)).save(blank_path)
+        res_blank = validate_task_entry(
+            {
+                "task_id": "T-BLANK",
+                "domain": "Wound Triage",
+                "image_path": blank_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_blank["is_valid"])
+        self.assertEqual(res_blank["computed_status"], "rejected")
+        self.assertTrue(any("near-zero visual variance" in e.lower() for e in res_blank["blocking_errors"]))
+
+        res_traversal = validate_task_entry(
+            {
+                "task_id": "T-TRAV",
+                "domain": "Wound Triage",
+                "image_path": "../../etc/passwd",
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            },
+            base_dir=self.tmp_dir.name,
+        )
+        self.assertFalse(res_traversal["is_valid"])
+        self.assertTrue(any("escapes base directory" in e.lower() for e in res_traversal["blocking_errors"]))
+
+        pii_path = os.path.join(self.tmp_dir.name, "with_artist.jpg")
+        _create_natural_image(pii_path, size=(300, 300), fmt="JPEG")
+        exif = Image.Exif()
+        exif[0x013B] = "Dr. Jane Doe"
+        with Image.open(pii_path) as pii_img:
+            pii_img.save(pii_path, format="JPEG", exif=exif)
+        res_pii = validate_task_entry(
+            {
+                "task_id": "T-PII",
+                "domain": "Wound Triage",
+                "image_path": pii_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+            }
+        )
+        self.assertFalse(res_pii["is_valid"])
+        self.assertTrue(any("exif pii tags" in e.lower() for e in res_pii["blocking_errors"]))
 
     def test_deduplication_exact_hamming_and_rotations(self):
         sha1 = compute_sha256(self.test_img_path)
@@ -272,7 +319,7 @@ class TestImageValidationAndDeduplication(unittest.TestCase):
         os.makedirs(dedup_dir, exist_ok=True)
         orig_path = os.path.join(dedup_dir, "orig.png")
         rot_path = os.path.join(dedup_dir, "rot90.png")
-        _create_textured_image(orig_path, seed=7)
+        _create_natural_image(orig_path)
         with Image.open(orig_path) as im:
             im.transpose(Image.Transpose.ROTATE_90).save(rot_path)
 
@@ -300,7 +347,7 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
     def test_task_status_transitions(self):
         """A task cannot be approved unless reviewer_notes are recorded and validation passes."""
         img_path = os.path.join(self.tmp_dir.name, "valid.png")
-        Image.new("RGB", (300, 300), color=(100, 100, 100)).save(img_path)
+        _create_natural_image(img_path, size=(300, 300))
 
         test_task = {
             "task_id": "TEST-01",
@@ -324,7 +371,7 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
         meta_dir = os.path.join(self.tmp_dir.name, "metadata")
         os.makedirs(meta_dir, exist_ok=True)
         good_img = os.path.join(self.tmp_dir.name, "good.png")
-        Image.new("RGB", (300, 300), color=(110, 120, 130)).save(good_img)
+        _create_natural_image(good_img, size=(300, 300))
 
         tasks_file = os.path.join(meta_dir, "tasks.json")
         tasks = [
@@ -370,9 +417,34 @@ class TestHumanQAGateAndEnterpriseIntegrity(unittest.TestCase):
         csv_errs = check_csv_sync(updated, os.path.join(meta_dir, "tasks.csv"), base_dir=self.tmp_dir.name)
         self.assertEqual(csv_errs, [])
 
+    def test_csv_formula_injection_sanitized(self):
+        import csv
+
+        csv_path = os.path.join(self.tmp_dir.name, "formula.csv")
+        img_path = os.path.join(self.tmp_dir.name, "ok.png")
+        _create_natural_image(img_path, size=(300, 300))
+        tasks = [
+            {
+                "task_id": "PT-9999",
+                "domain": "Wound Triage",
+                "image_path": img_path,
+                "image_context": "This is a superficial abrasion.",
+                "source_url": "https://example.org",
+                "license": "Public domain",
+                "qa_status": "approved",
+                "qa_flags": [],
+                "reviewer_notes": "=CMD('calc')",
+            }
+        ]
+        sync_tasks_csv(tasks, csv_path)
+        with open(csv_path, "r", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(rows[0]["reviewer_notes"], "'=CMD('calc')")
+        self.assertEqual(check_csv_sync(tasks, csv_path, base_dir=self.tmp_dir.name), [])
+
     def test_duplicate_task_ids_and_paths_detected(self):
         img_path = os.path.join(self.tmp_dir.name, "shared.png")
-        Image.new("RGB", (300, 300), color=(100, 120, 140)).save(img_path)
+        _create_natural_image(img_path, size=(300, 300))
         tasks = [
             {
                 "task_id": "DUP-1",

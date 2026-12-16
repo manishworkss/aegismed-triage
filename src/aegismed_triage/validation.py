@@ -131,7 +131,15 @@ def validate_context_note(note: str) -> Tuple[bool, List[str]]:
     if len(words) > 15:
         flags.append(f"Context note is too long ({len(words)} words). Aim for a few words (<= 15 words).")
 
-    sentence_segments = [s for s in re.split(r"[.!?]+(?:\s+|$)", clean_note) if s.strip()]
+    # Protect common clinical abbreviations and decimal numbers from false sentence splits.
+    masked_note = re.sub(
+        r"\b(?:e\.g|i\.e|vs|approx|dr)\.",
+        lambda m: m.group(0).replace(".", "_"),
+        clean_note,
+        flags=re.IGNORECASE,
+    )
+    masked_note = re.sub(r"(\d)\.(\d)", r"\1_\2", masked_note)
+    sentence_segments = [s for s in re.split(r"[.!?]+(?:\s+|$)", masked_note) if s.strip()]
     if len(sentence_segments) > 1:
         flags.append(
             f"Contains multiple sentences ({len(sentence_segments)} found). Must be at most 1 short sentence."

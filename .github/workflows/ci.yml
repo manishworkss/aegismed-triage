@@ -41,6 +41,9 @@ jobs:
       - name: Run Ruff lint checks
         run: ruff check src tools tests
 
+      - name: Run Mypy type checks
+        run: mypy src
+
       - name: Validate JSON schemas
         run: aegismed-triage schema-check
 

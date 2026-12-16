@@ -14,7 +14,7 @@ if [ -n "$(git status --porcelain)" ]; then
     python3 -m aegismed_triage schema-check
     python3 -m aegismed_triage validate --strict
     python3 -m aegismed_triage dedup --dir datasets --threshold 6 --strict
-    python3 -m aegismed_triage manifest
+    python3 -m aegismed_triage manifest --verify
     python3 -m unittest tests/test_validation.py
 
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Verification passed. Syncing to GitHub..."

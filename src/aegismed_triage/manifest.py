@@ -60,10 +60,24 @@ def build_manifest(base_dir: str = ".") -> Dict[str, str]:
     return manifest
 
 
+def _resolve_manifest_path(base_dir: str, rel_or_abs: str) -> str:
+    """Resolves a manifest path and blocks traversal outside base_dir."""
+    base_abs = os.path.abspath(base_dir)
+    if os.path.isabs(rel_or_abs):
+        target_abs = os.path.abspath(rel_or_abs)
+        if base_dir != "." and os.path.commonpath([base_abs, target_abs]) != base_abs:
+            raise ValueError(f"Manifest path '{rel_or_abs}' escapes base directory '{base_dir}'.")
+        return target_abs
+    target_abs = os.path.abspath(os.path.join(base_abs, rel_or_abs))
+    if os.path.commonpath([base_abs, target_abs]) != base_abs:
+        raise ValueError(f"Manifest path '{rel_or_abs}' escapes base directory '{base_dir}'.")
+    return target_abs
+
+
 def write_manifest(base_dir: str = ".", output_rel: str = DEFAULT_MANIFEST_PATH) -> str:
     """Atomically writes SHA-256 manifest in standard sha256sum format."""
     manifest = build_manifest(base_dir=base_dir)
-    out_path = os.path.join(base_dir, output_rel) if not os.path.isabs(output_rel) else output_rel
+    out_path = _resolve_manifest_path(base_dir, output_rel)
     parent = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".sha256", dir=parent)
@@ -81,7 +95,10 @@ def write_manifest(base_dir: str = ".", output_rel: str = DEFAULT_MANIFEST_PATH)
 
 def verify_manifest(base_dir: str = ".", manifest_rel: str = DEFAULT_MANIFEST_PATH) -> Tuple[bool, List[str]]:
     """Verifies current files against an existing SHA-256 manifest."""
-    manifest_path = os.path.join(base_dir, manifest_rel) if not os.path.isabs(manifest_rel) else manifest_rel
+    try:
+        manifest_path = _resolve_manifest_path(base_dir, manifest_rel)
+    except ValueError as exc:
+        return False, [str(exc)]
     if not os.path.exists(manifest_path):
         return False, [f"Manifest file not found: {manifest_rel}"]
 

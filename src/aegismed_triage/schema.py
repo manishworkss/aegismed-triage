@@ -59,6 +59,21 @@ def _validate_node(data: Any, schema: Dict[str, Any], path: str) -> List[str]:
             errors.append(f"{path}: value {data!r} not in allowed enum {enum_vals}.")
         return errors
 
+    if expected_type == "boolean":
+        if not isinstance(data, bool):
+            return [f"{path}: expected boolean, got {type(data).__name__}."]
+        return errors
+
+    if expected_type == "integer":
+        if isinstance(data, bool) or not isinstance(data, int):
+            return [f"{path}: expected integer, got {type(data).__name__}."]
+        return errors
+
+    if expected_type == "number":
+        if isinstance(data, bool) or not isinstance(data, (int, float)):
+            return [f"{path}: expected number, got {type(data).__name__}."]
+        return errors
+
     return errors
 
 
@@ -68,7 +83,20 @@ def validate_against_schema(data: Any, schema_path: str) -> List[str]:
         return [f"Schema file not found: {schema_path}"]
     with open(schema_path, "r", encoding="utf-8") as f:
         schema = json.load(f)
-    return _validate_node(data, schema, "$")
+
+    try:
+        import jsonschema  # type: ignore[import-untyped]
+
+        validator = jsonschema.Draft202012Validator(schema)
+        schema_errors = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
+        if schema_errors:
+            return [
+                f"$.{'.'.join(str(p) for p in err.path) or '<root>'}: {err.message}"
+                for err in schema_errors
+            ]
+        return []
+    except ImportError:
+        return _validate_node(data, schema, "$")
 
 
 def validate_repository_schemas(base_dir: str = ".") -> List[str]:
